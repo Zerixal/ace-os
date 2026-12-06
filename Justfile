@@ -89,13 +89,7 @@ sudoif command *args:
 build $target_image=image_name $tag=default_tag:
     #!/usr/bin/env bash
 
-BUILD_ARGS=()
-if [[ -z "$(git status -s)" ]]; then
-    BUILD_ARGS+=("--build-arg" "SHA_HEAD_SHORT=$(git rev-parse --short HEAD)")
-fi
-
 podman build \
-    "${BUILD_ARGS[@]}" \
     --pull=newer \
     --tag "${target_image}:${tag}" \
     .

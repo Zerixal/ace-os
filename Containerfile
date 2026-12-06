@@ -56,12 +56,6 @@ RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
     --mount=type=tmpfs,dst=/var --mount=type=tmpfs,dst=/tmp \
     /ctx/modules/hardware/power.sh
 
-# Printing pulls in a large driver set; enable it once the image is otherwise
-# settled and the layer cost is acceptable.
-# RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
-#     --mount=type=tmpfs,dst=/var --mount=type=tmpfs,dst=/tmp \
-#     /ctx/modules/hardware/printing.sh
-
 # --- desktop environment ---
 RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
     --mount=type=tmpfs,dst=/var --mount=type=tmpfs,dst=/tmp \

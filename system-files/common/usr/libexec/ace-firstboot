@@ -2,9 +2,15 @@
 #
 # Ace first-boot setup -- the temporary layer.
 #
-# Creates the primary account, then makes itself permanently inert. It is only
-# removed from service on SUCCESS: on any failure the marker is not written, so
-# systemd retries at the next boot instead of leaving a half-configured machine.
+# Provisions the primary account exactly once, then makes itself permanently
+# inert. If the installer already created exactly one human account, the rest
+# of provisioning is completed for it without prompting. If several human
+# accounts exist, it stands down without changes. If none exists, it creates
+# one interactively.
+#
+# It is only removed from service on a terminal outcome: on transient failure
+# the marker is not written, so systemd retries at the next boot instead of
+# leaving a half-configured machine.
 #
 # The files themselves stay in the read-only deployment (/usr is immutable on a
 # bootc system, so it cannot delete its own script). "Removed" therefore means:
@@ -18,7 +24,63 @@ LOG_TAG="ace-firstboot"
 log() { logger -t "$LOG_TAG" -- "$*" || true; }
 die() { log "ERROR: $*"; exit 1; }
 
+human_accounts() {
+  getent passwd | awk -F: '$3>=1000 && $3!=65534 && $7!~/nologin$/ && $7!~/false$/ {print $1}'
+}
+
+mark_done() {
+  mkdir -p "$(dirname "$MARKER")"
+  : > "$MARKER"
+  chmod 0644 "$MARKER"
+  systemctl disable ace-firstboot.service >/dev/null 2>&1 || true
+}
+
+complete_provisioning() {
+  local username="$1"
+
+  usermod -aG wheel "$username" || die "failed to add $username to wheel"
+
+  # wheel is usually already sudo-enabled via /etc/sudoers, but the image ships no
+  # sudoers.d drop-in, so make it explicit and idempotent.
+  mkdir -p /etc/sudoers.d
+  printf 'Defaults:%s !requiretty\n' "$username" > "/etc/sudoers.d/10-ace-$username"
+  printf '%s ALL=(ALL:ALL) ALL\n' "$username" >> "/etc/sudoers.d/10-ace-$username"
+  chmod 0440 "/etc/sudoers.d/10-ace-$username"
+  visudo -cf "/etc/sudoers.d/10-ace-$username" >/dev/null || {
+    rm -f "/etc/sudoers.d/10-ace-$username"
+    die "generated sudoers file failed visudo check; removed"
+  }
+
+  # Greeter: straight into Plasma on Wayland. Session=plasma.desktop is the
+  # Wayland entry; plasma-x11.desktop is the X11 one SDDM would otherwise be
+  # free to pick.
+  mkdir -p /etc/sddm.conf.d
+  cat > /etc/sddm.conf.d/10-ace-autologin.conf <<EOF
+[Autologin]
+User=$username
+Session=plasma.desktop
+Relogin=false
+EOF
+}
+
 [ -e "$MARKER" ] && exit 0
+
+mapfile -t existing_accounts < <(human_accounts)
+
+if (( ${#existing_accounts[@]} > 1 )); then
+  log "Multiple human accounts found; leaving provisioning unchanged."
+  mark_done
+  exit 0
+fi
+
+if (( ${#existing_accounts[@]} == 1 )); then
+  username="${existing_accounts[0]}"
+  log "Existing primary account $username found; completing provisioning without prompting."
+  complete_provisioning "$username"
+  mark_done
+  log "first-boot setup complete for $username; layer disabled"
+  exit 0
+fi
 
 if [ ! -t 0 ] || [ ! -t 1 ]; then
   log "No interactive console available; skipping setup for now."
@@ -35,6 +97,10 @@ while true; do
   # Keep it to what useradd and sudo will accept; avoids a shell-injection
   # surface in the sudoers/authorized_keys lines written further down.
   if [[ "$username" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]]; then
+    if id -u "$username" >/dev/null 2>&1; then
+      echo "  That account already exists; choose another username."
+      continue
+    fi
     break
   fi
   echo "  Must start with a lowercase letter or underscore, then up to 31 chars of a-z 0-9 _ -"
@@ -58,46 +124,16 @@ if [ -n "$tz" ] && timedatectl set-timezone "$tz" 2>/dev/null; then
 fi
 
 # --- account --------------------------------------------------------------
-if id -u "$username" >/dev/null 2>&1; then
-  log "user $username already exists; resetting its password"
-else
-  useradd --create-home --shell /bin/bash --comment "Ace user" "$username" \
-    || die "useradd failed for $username"
-fi
+useradd --create-home --shell /bin/bash --comment "Ace user" "$username" \
+  || die "useradd failed for $username"
 
 printf '%s:%s\n' "$username" "$pw1" | chpasswd || die "chpasswd failed"
 unset pw1 pw2
 
-usermod -aG wheel "$username" || die "failed to add $username to wheel"
-
-# wheel is usually already sudo-enabled via /etc/sudoers, but the image ships no
-# sudoers.d drop-in, so make it explicit and idempotent.
-mkdir -p /etc/sudoers.d
-printf 'Defaults:%s !requiretty\n' "$username" > "/etc/sudoers.d/10-ace-$username"
-printf '%s ALL=(ALL:ALL) ALL\n' "$username" >> "/etc/sudoers.d/10-ace-$username"
-chmod 0440 "/etc/sudoers.d/10-ace-$username"
-visudo -cf "/etc/sudoers.d/10-ace-$username" >/dev/null || {
-  rm -f "/etc/sudoers.d/10-ace-$username"
-  die "generated sudoers file failed visudo check; removed"
-}
-
-# --- greeter: straight into Plasma on Wayland ------------------------------
-# Session=plasma.desktop is the Wayland entry; plasma-x11.desktop is the X11 one
-# SDDM would otherwise be free to pick.
-mkdir -p /etc/sddm.conf.d
-cat > /etc/sddm.conf.d/10-ace-autologin.conf <<EOF
-[Autologin]
-User=$username
-Session=plasma.desktop
-Relogin=false
-EOF
+complete_provisioning "$username"
 
 # --- done: only now does the layer stand down ------------------------------
-mkdir -p "$(dirname "$MARKER")"
-: > "$MARKER"
-chmod 0644 "$MARKER"
-
-systemctl disable ace-firstboot.service >/dev/null 2>&1 || true
+mark_done
 
 log "first-boot setup complete for $username; layer disabled"
 echo

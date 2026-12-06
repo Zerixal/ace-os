@@ -47,22 +47,7 @@ for svc in bluetooth.service fwupd.service; do
   fi
 done
 
-# Battery charge thresholds. thinkpad_acpi exposes the ThinkPad's conserved-mode
-# controls here; pinning the low threshold at 75% while allowing a full charge to
-# 100% is the usual longevity setting and is what the manual calls Conservation
-# Mode. Harmless on non-ThinkPad hardware: the sysfs files simply do not exist.
-install -Dpm0644 /dev/stdin /usr/lib/systemd/system/ace-battery-threshold.service <<'EOF'
-[Unit]
-Description=Set ThinkPad battery charge thresholds
-After=multi-user.target
-
-[Service]
-Type=oneshot
-RemainAfterExit=yes
-ExecStart=-/bin/sh -c 'for b in /sys/class/power_supply/BAT[0-9]*; do [ -w "$b/charge_control_end_threshold" ] || continue; echo 75 > "$b/charge_control_start_threshold"; echo 100 > "$b/charge_control_end_threshold"; done'
-
-[Install]
-WantedBy=multi-user.target
-EOF
-
-systemctl enable ace-battery-threshold.service
+# Battery charge thresholds (75-100%) live in
+# system-files/common/usr/lib/systemd/system/ace-battery-threshold.service,
+# enabled by preset: no package ships that path, so it is declarative config,
+# not module-owned.

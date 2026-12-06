@@ -1,0 +1,11 @@
+[Unit]
+Description=Set ThinkPad battery charge thresholds
+After=multi-user.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=-/bin/sh -c 'for b in /sys/class/power_supply/BAT[0-9]*; do [ -w "$b/charge_control_end_threshold" ] || continue; echo 75 > "$b/charge_control_start_threshold"; echo 100 > "$b/charge_control_end_threshold"; done'
+
+[Install]
+WantedBy=multi-user.target
