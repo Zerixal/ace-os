@@ -27,7 +27,10 @@ for copr in "${coprs[@]}"; do
   dnf5 -y copr enable "$copr"
 done
 
-dnf5 -y config-manager setopt "*terra*".priority=4 "*terra*".exclude="nerd-fonts topgrade steam python3-protobuf"
+# terra-bluez* is excluded: it provides bluez/bluez-libs but conflicts with
+# Fedora's bluez packages (named explicitly in hardware/thinkpad.sh), and
+# Fedora's 5.88 is newer than the terra snapshot anyway.
+dnf5 -y config-manager setopt "*terra*".priority=4 "*terra*".exclude="nerd-fonts topgrade steam python3-protobuf terra-bluez terra-bluez-libs terra-bluez-cups terra-bluez-deprecated terra-bluez-hid2hci terra-bluez-mesh terra-bluez-obexd"
 dnf5 -y config-manager setopt "terra-mesa".enabled=true
 dnf5 -y config-manager setopt "*rpmfusion*".priority=5 "*rpmfusion*".exclude="mesa-*"
 dnf5 -y config-manager setopt "*fedora*".exclude="mesa-* kernel-core-* kernel-modules-* kernel-uki-virt-*"

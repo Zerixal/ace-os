@@ -9,7 +9,10 @@ shopt -s nullglob
 # base/packages.sh; this module covers the laptop-specific gaps.
 packages=(
   # Bluetooth -- the X390 ships an Intel 9560 combo card and BT is how you use a
-  # wireless mouse, headphones and the phone. Nothing else in the image pulls it in.
+  # wireless mouse, headphones and the phone. @networkmanager-submodules in
+  # base/packages.sh already pulls a bluez provider; these Fedora names are
+  # listed to make the requirement explicit (terra-bluez is excluded in
+  # base/dnf.sh so Fedora stays the sole provider).
   bluez
   bluez-libs
   bluez-tools
