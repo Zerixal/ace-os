@@ -44,6 +44,14 @@ _Avoid_: first login, OOBE
 The single human account that owns the desktop session on a **Deployment**. A **Deployment** is expected to have exactly one.
 _Avoid_: user account, admin user (when meaning the Primary Account)
 
+**Active Mode**:
+AceOS's default CPU policy mode, in which performance level and energy preference are set directly. Turbo is disabled in Active Mode.
+_Avoid_: performance mode (when meaning Active Mode), intel_pstate mode
+
+**Governor Mode**:
+The opt-in CPU policy mode in which a named governor algorithm chooses the operating frequency. Turbo stays disabled in Governor Mode, and the direct performance caps of Active Mode do not apply.
+_Avoid_: passive mode, disabled pstate, manual mode
+
 **Release**:
 A published state of the **Image** made available to **Deployments** as their next update. AceOS **Releases** roll continuously; they are not pinned versions.
 _Avoid_: version (for a rolling Release), snapshot

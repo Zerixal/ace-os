@@ -1,0 +1,198 @@
+#!/usr/bin/env bash
+#
+# ace-cpu-mode -- switch AceOS between Active Mode and Governor Mode.
+#
+# Active Mode (default): intel_pstate active; TLP caps and EPP apply.
+# Governor Mode: intel_pstate passive (intel_cpufreq); a kernel governor
+# chooses frequency. Turbo stays disabled (no_turbo=1) in both modes.
+#
+# The mode is persisted in /var/lib/ace-cpu-mode.state and re-applied at
+# boot by ace-cpu-mode.service. A manually chosen governor is immediate
+# only: TLP reapplies the per-source governor on boot/power-source change.
+
+set -u
+
+PSTATE_DIR="${ACE_CPU_MODE_PSTATE_DIR:-/sys/devices/system/cpu/intel_pstate}"
+CPUFREQ_BASE="${ACE_CPU_MODE_CPUFREQ_BASE:-/sys/devices/system/cpu/cpufreq}"
+CPUFREQ_CPU0="${ACE_CPU_MODE_CPUFREQ_CPU0:-/sys/devices/system/cpu/cpu0/cpufreq}"
+STATE_FILE="${ACE_CPU_MODE_STATE:-/var/lib/ace-cpu-mode.state}"
+PS_DIR="${ACE_CPU_MODE_POWER_SUPPLY_DIR:-/sys/class/power_supply}"
+STATUS_FILE="$PSTATE_DIR/status"
+NO_TURBO_FILE="$PSTATE_DIR/no_turbo"
+
+die() { echo "ace-cpu-mode: $*" >&2; exit 1; }
+
+require_root() {
+  [ "${EUID:-$(id -u)}" -eq 0 ] || die "requires root (try: sudo ace-cpu-mode $*)"
+}
+
+usage() {
+  cat >&2 <<EOF
+Usage:
+  ace-cpu-mode status
+  sudo ace-cpu-mode active
+  sudo ace-cpu-mode passive [governor]
+  sudo ace-cpu-mode governor <name>
+Available governors: $(available_governors)
+EOF
+  exit 1
+}
+
+current_mode() { cat "$STATUS_FILE" 2>/dev/null || echo unknown; }
+current_governor() {
+  local d
+  d=$(policy_dirs 2>/dev/null | head -n1)
+  if [ -n "$d" ] && [ -f "${d}scaling_governor" ]; then
+    cat "${d}scaling_governor" 2>/dev/null || echo unknown
+  else
+    cat "$CPUFREQ_CPU0/scaling_governor" 2>/dev/null || echo unknown
+  fi
+}
+available_governors() { cat "$CPUFREQ_CPU0/scaling_available_governors" 2>/dev/null || echo unknown; }
+current_no_turbo() { cat "$NO_TURBO_FILE" 2>/dev/null || echo unknown; }
+
+persisted_mode() {
+  [ -f "$STATE_FILE" ] || return 0
+  sed -n 's/^mode=//p' "$STATE_FILE" | head -n1
+}
+
+persist_mode() {
+  mkdir -p "$(dirname "$STATE_FILE")" || die "cannot create state dir"
+  printf 'mode=%s\n' "$1" > "$STATE_FILE" || die "cannot write $STATE_FILE"
+}
+
+assert_no_turbo() {
+  echo 1 > "$NO_TURBO_FILE" 2>/dev/null || die "cannot write $NO_TURBO_FILE"
+  [ "$(current_no_turbo)" = 1 ] || die "no_turbo is not 1 after writing it"
+}
+
+governor_for_current_source() {
+  local psu type online
+  for psu in "$PS_DIR"/*/; do
+    [ -e "$psu/type" ] || continue
+    type=$(cat "$psu/type" 2>/dev/null)
+    [ "$type" = Mains ] || continue
+    online=$(cat "$psu/online" 2>/dev/null)
+    if [ "$online" = 1 ]; then
+      echo performance
+      return 0
+    fi
+  done
+  # No online Mains supply found: treat as battery when a battery exists.
+  for psu in "$PS_DIR"/BAT*/; do
+    [ -e "$psu/type" ] && { echo conservative; return 0; }
+  done
+  echo performance
+}
+
+policy_dirs() {
+  local d found=0
+  for d in "$CPUFREQ_BASE"/policy*/; do
+    [ -d "$d" ] && { echo "$d"; found=1; }
+  done
+  [ "$found" = 1 ] || echo "$CPUFREQ_CPU0/"
+}
+
+set_governor() {
+  local gov="$1" dirs d
+  dirs=$(policy_dirs)
+  for d in $dirs; do
+    echo "$gov" > "$d/scaling_governor" 2>/dev/null \
+      || die "cannot set governor $gov on ${d}scaling_governor (mode: $(current_mode))"
+  done
+  [ "$(current_governor)" = "$gov" ] \
+    || die "governor did not become $gov (is: $(current_governor))"
+}
+
+governor_available() {
+  local want="$1" g
+  for g in $(available_governors); do
+    [ "$g" = "$want" ] && return 0
+  done
+  return 1
+}
+
+set_mode() {
+  local mode="$1"
+  echo "$mode" > "$STATUS_FILE" 2>/dev/null || mode_write_failed "$mode"
+  if [ "$(current_mode)" != "$mode" ]; then
+    mode_write_failed "$mode"
+  fi
+}
+
+mode_write_failed() {
+  die "kernel refused runtime switch to $1 (status is: $(current_mode)). \
+If this kernel cannot switch at runtime, set intel_pstate=$1 on the kernel \
+cmdline (BLS entry) and reboot. Mode/state unchanged."
+}
+
+cmd_status() {
+  echo "mode:        $(current_mode) (persisted: $(persisted_mode))"
+  echo "governor:    $(current_governor)"
+  echo "no_turbo:    $(current_no_turbo)"
+  echo "available:   $(available_governors)"
+  echo "driver:      $(cat "$CPUFREQ_CPU0/scaling_driver" 2>/dev/null || echo unknown)"
+}
+
+cmd_active() {
+  require_root "$@"
+  assert_no_turbo
+  set_mode active
+  assert_no_turbo
+  persist_mode active
+  cmd_status
+}
+
+cmd_passive() {
+  require_root "$@"
+  local gov="${1:-}"
+  assert_no_turbo
+  set_mode passive
+  assert_no_turbo
+  [ -n "$gov" ] || gov=$(governor_for_current_source)
+  if ! governor_available "$gov"; then
+    # Roll back: never leave Governor Mode with an unusable governor.
+    echo 1 > "$NO_TURBO_FILE" 2>/dev/null || true
+    set_mode active || true
+    die "governor '$gov' not available in passive mode (available: $(available_governors)); reverted to active"
+  fi
+  set_governor "$gov"
+  assert_no_turbo
+  persist_mode passive
+  cmd_status
+}
+
+cmd_governor() {
+  require_root "$@"
+  local gov="${1:-}"
+  [ -n "$gov" ] || usage
+  [ "$(current_mode)" = passive ] \
+    || die "governors are only selectable in Governor Mode (current: $(current_mode)); run: sudo ace-cpu-mode passive $gov"
+  governor_available "$gov" \
+    || die "governor '$gov' not available (available: $(available_governors))"
+  set_governor "$gov"
+  assert_no_turbo
+}
+
+cmd_apply() {
+  require_root "$@"
+  local mode
+  mode=$(persisted_mode)
+  [ -n "$mode" ] || exit 0
+  assert_no_turbo
+  set_mode "$mode"
+  assert_no_turbo
+  if [ "$mode" = passive ]; then
+    set_governor "$(governor_for_current_source)"
+    assert_no_turbo
+  fi
+}
+
+case "${1:-}" in
+  status)  cmd_status ;;
+  active)  shift; cmd_active "$@" ;;
+  passive) shift; cmd_passive "$@" ;;
+  governor) shift; cmd_governor "$@" ;;
+  apply)   shift; cmd_apply "$@" ;;
+  *)       usage ;;
+esac

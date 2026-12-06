@@ -28,6 +28,11 @@ concern rebuilds that layer and everything after it.
 ### Power and thermals
 - **TLP** owns CPU policy: **turbo disabled**, frequency capped at 100% on AC and
   70% on battery, with separate energy-performance preferences per power source
+- **Governor Mode (opt-in):** `sudo ace-cpu-mode passive [governor]` switches
+  intel_pstate to passive so kernel governors (`performance` on AC,
+  `conservative` on battery by default) become available; `ace-cpu-mode active`
+  switches back. The choice persists across reboots/upgrades, turbo stays
+  disabled, and caps/EPP preferences apply in Active Mode only
 - `thermald` for thermal throttling
 - `scx` (sched-ext) scheduler tooling
 - KSM memory deduplication via `ksmtuned`

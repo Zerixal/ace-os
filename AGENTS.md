@@ -58,6 +58,12 @@ tree write the same path, the module wins. Keep module-written paths out of it.
 **`/usr/etc` fails `bootc container lint`.** The final cleanup `RUN` removes it;
 keep that guard last, after anything that might recreate it.
 
+**TLP must never write intel_pstate opmode.** `hardware/power.sh` deliberately
+sets no `CPU_DRIVER_OPMODE_*`: `ace-cpu-mode` (service + CLI, persisted state
+in `/var/lib/ace-cpu-mode.state`) is the sole owner of the active/passive
+switch. TLP lines for governors/caps/EPP assume that ownership; re-adding
+opmode to `tlp.conf` would fight the manual switch at every boot/source change.
+
 **Flavor overlays** are selected by `ARG IMAGE` (defaults to `OS_NAME`). If a
 `system-files/<IMAGE>/` directory exists it is merged over `common`. Adding a
 flavor is a new directory plus `--build-arg IMAGE=…`. No flavor is in use and

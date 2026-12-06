@@ -35,25 +35,32 @@ dnf5 -y install "${packages[@]}" --exclude=tlp-pd
 cat > /etc/tlp.conf <<'EOF'
 TLP_ENABLE=1
 
-# intel_pstate in active mode is required for PERF/BOOST/EPP to take effect.
-# In passive mode the governor/frequency knobs below are silently ignored.
-CPU_DRIVER_OPMODE_ON_AC=active
-CPU_DRIVER_OPMODE_ON_BAT=active
+# intel_pstate opmode is deliberately NOT set here: ace-cpu-mode (service +
+# CLI) is the sole owner of the active/passive switch, persisted in
+# /var/lib/ace-cpu-mode.state. If TLP also wrote CPU_DRIVER_OPMODE it would
+# fight the manual switch on every boot and power-source change. Active mode
+# is the default when no state file exists (kernel default).
 
-# Turbo off, as requested. Works under intel_pstate active.
+# Turbo off in both modes: CPU_BOOST writes intel_pstate no_turbo, which
+# ace-cpu-mode also reasserts on every switch.
 CPU_BOOST_ON_AC=0
 CPU_BOOST_ON_BAT=0
 
-# Frequency limits, expressed as a percentage of the available range. On
-# intel_pstate active these are the CPU_MIN/MAX_PERF knobs; the older
-# CPU_SCALING_GOVERNOR and CPU_*_MIN/MAX_FREQ knobs do nothing in this mode and
-# are deliberately not set, because having them present is misleading.
+# Frequency limits (Active Mode only), expressed as a percentage of the
+# available range via the CPU_MIN/MAX_PERF knobs. In Governor Mode (passive)
+# these are silently ignored -- the governor replaces them.
 CPU_MIN_PERF_ON_AC=0
 CPU_MAX_PERF_ON_AC=100
 CPU_MIN_PERF_ON_BAT=10
 CPU_MAX_PERF_ON_BAT=70
 
-# Energy performance preference.
+# Governor Mode only: TLP applies these on start and power-source change,
+# but only in passive mode. In Active Mode only performance/powersave exist,
+# so the BAT line is skipped with a TLP warning there -- harmless.
+CPU_SCALING_GOVERNOR_ON_AC=performance
+CPU_SCALING_GOVERNOR_ON_BAT=conservative
+
+# Energy performance preference (Active Mode only; ignored in Governor Mode).
 CPU_ENERGY_PERF_POLICY_ON_AC=balance_performance
 CPU_ENERGY_PERF_POLICY_ON_BAT=power
 

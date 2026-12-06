@@ -1,0 +1,12 @@
+[Unit]
+Description=Apply persisted Ace CPU mode
+After=local-fs.target
+Before=tlp.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/ace-cpu-mode apply
+
+[Install]
+WantedBy=multi-user.target
