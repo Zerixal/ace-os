@@ -51,16 +51,24 @@ complete_provisioning() {
     die "generated sudoers file failed visudo check; removed"
   }
 
-  # Greeter: straight into Plasma on Wayland. Session=plasma.desktop is the
-  # Wayland entry; plasma-x11.desktop is the X11 one SDDM would otherwise be
-  # free to pick.
-  mkdir -p /etc/sddm.conf.d
-  cat > /etc/sddm.conf.d/10-ace-autologin.conf <<EOF
+  # Greeter autologin, only when a graphical session exists in this Image.
+  # Detect at runtime so one firstboot script serves every variant: Plasma
+  # (Baseline), Niri (Flavor), or none (headless Base: no greeter config).
+  local session=""
+  if [ -f /usr/share/wayland-sessions/plasma.desktop ]; then
+    session=plasma.desktop
+  elif [ -f /usr/share/wayland-sessions/niri.desktop ]; then
+    session=niri.desktop
+  fi
+  if [ -n "$session" ]; then
+    mkdir -p /etc/sddm.conf.d
+    cat > /etc/sddm.conf.d/10-ace-autologin.conf <<EOF
 [Autologin]
 User=$username
-Session=plasma.desktop
+Session=$session
 Relogin=false
 EOF
+  fi
 }
 
 [ -e "$MARKER" ] && exit 0

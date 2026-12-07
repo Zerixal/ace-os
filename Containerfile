@@ -12,6 +12,8 @@ FROM quay.io/fedora/fedora-bootc:${FEDORA_VERSION} AS base
 ARG OS_NAME=ace-os
 ARG DEFAULT_TAG=${DEFAULT_TAG}
 ARG IMAGE=${OS_NAME}
+# DE selects the desktop variant: kde (Baseline default), niri, or none (headless Base).
+ARG DE=kde
 
 # Base system files (udev rules, systemd presets, skel, ...). Keep this tree
 # free of anything a module also writes, or the module will clobber it.
@@ -37,7 +39,12 @@ RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
 
 RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
     --mount=type=tmpfs,dst=/var --mount=type=tmpfs,dst=/tmp \
-    /ctx/modules/base/packages.sh
+    /ctx/modules/base/core.sh
+
+# Desktop userland packages: skipped for the headless Base variant.
+RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
+    --mount=type=tmpfs,dst=/var --mount=type=tmpfs,dst=/tmp \
+    if [ "$DE" != "none" ]; then /ctx/modules/base/desktop.sh; fi
 
 # --- hardware ---
 RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
@@ -56,14 +63,16 @@ RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
     --mount=type=tmpfs,dst=/var --mount=type=tmpfs,dst=/tmp \
     /ctx/modules/hardware/power.sh
 
-# --- desktop environment ---
+# --- desktop environment (selected by ARG DE) ---
 RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
     --mount=type=tmpfs,dst=/var --mount=type=tmpfs,dst=/tmp \
-    /ctx/modules/de/kde/packages.sh
+    if [ "$DE" = "kde" ]; then /ctx/modules/de/kde/packages.sh; \
+    elif [ "$DE" = "niri" ]; then /ctx/modules/de/niri/packages.sh; fi
 
 RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
     --mount=type=tmpfs,dst=/var --mount=type=tmpfs,dst=/tmp \
-    /ctx/modules/de/kde/services.sh
+    if [ "$DE" = "kde" ]; then /ctx/modules/de/kde/services.sh; \
+    elif [ "$DE" = "niri" ]; then /ctx/modules/de/niri/services.sh; fi
 
 RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
     --mount=type=tmpfs,dst=/var --mount=type=tmpfs,dst=/tmp \

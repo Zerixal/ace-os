@@ -9,7 +9,7 @@ on:
   push:
     branches:
       - main
-      - dev
+      - kde
     paths-ignore:
       - '**/README.md'
   workflow_dispatch:
@@ -17,7 +17,6 @@ on:
 env:
   IMAGE_NAME: "${{ github.event.repository.name }}"
   IMAGE_REGISTRY: "ghcr.io/${{ github.repository_owner }}"
-  DEFAULT_TAG: "dev" 
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref || github.run_id }}-${{ inputs.brand_name}}-${{ inputs.stream_name }}
@@ -25,17 +24,19 @@ concurrency:
 
 jobs:
   build:
-    name: Build
+    name: Build (${{ matrix.de }})
     runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        de: [kde, niri, none]
+    # Schedule and PRs build only the default KDE variant; the kde beta
+    # branch builds only KDE; main pushes and manual dispatch build all.
+    if: ${{ (github.event_name == 'pull_request' && matrix.de == 'kde') || ((github.ref_name == 'main' || github.ref_name == 'kde' || github.event_name == 'workflow_dispatch') && (github.event_name != 'schedule' || matrix.de == 'kde') && (github.ref_name != 'kde' || matrix.de == 'kde')) }}
 
     permissions:
       contents: read
       packages: write
       id-token: write
-
-    outputs:
-      tags: ${{ steps.set_tags.outputs.tags }}
-      rechunk_ref: ${{ steps.rechunk.outputs.ref }}
 
     steps:
       - name: Prepare environment
@@ -71,22 +72,34 @@ jobs:
         id: set_tags
         run: |
           DATE=${{ steps.date.outputs.short_date }}
-          TAGS="${DEFAULT_TAG} ${DEFAULT_TAG}.${DATE}"
+          DE="${{ matrix.de }}"
+          REF="${{ github.ref_name }}"
           # build-iso.yml installs ghcr.io/${{ github.repository_owner }}/${{ github.event.repository.name }}:latest,
-          # so main must publish that tag. Gated on the ref because this workflow
-          # also builds the dev branch, which must never move :latest.
-          if [[ "${{ github.ref }}" == "refs/heads/main" ]]; then
-            TAGS="$TAGS latest"
+          # so only main's KDE variant may publish latest. The kde branch is
+          # the beta lane and must never move latest.
+          if [[ "$REF" == "kde" ]]; then
+            TAGS="beta beta.${DATE}"
+            PREV_TAG=latest
+          elif [[ "$DE" == "kde" ]]; then
+            TAGS="latest kde kde.${DATE}"
+            PREV_TAG=latest
+          elif [[ "$DE" == "niri" ]]; then
+            TAGS="niri niri.${DATE}"
+            PREV_TAG=niri
+          else
+            TAGS="base base.${DATE}"
+            PREV_TAG=base
           fi
           echo "TAGS=$TAGS" >> $GITHUB_ENV
           echo "tags=$TAGS" >> $GITHUB_OUTPUT
+          echo "prev_tag=$PREV_TAG" >> $GITHUB_OUTPUT
 
       - name: Prepare build args file
         env:
-          DEFAULT_TAG: ${{ env.DEFAULT_TAG }}
+          DE: ${{ matrix.de }}
         run: |
           cat <<EOF > build_args.txt
-          DEFAULT_TAG=${DEFAULT_TAG}
+          DE=${DE}
           EOF
 
       - name: Build image (buildah)
@@ -95,7 +108,7 @@ jobs:
           sudo buildah bud \
             --build-arg-file build_args.txt \
             --format docker \
-            --tag "localhost/${{ env.IMAGE_NAME }}:${{ env.DEFAULT_TAG }}" \
+            --tag "localhost/${{ env.IMAGE_NAME }}:${{ matrix.de }}" \
             --file Containerfile
 
       - name: Run Rechunker
@@ -103,8 +116,8 @@ jobs:
         uses: hhd-dev/rechunk@v1.2.4
         with:
           rechunk: 'ghcr.io/hhd-dev/rechunk:v1.2.3'
-          ref: "localhost/${{ env.IMAGE_NAME }}:${{ env.DEFAULT_TAG }}"
-          prev-ref: "${{ env.IMAGE_REGISTRY }}/${{ env.IMAGE_NAME }}:${{ env.DEFAULT_TAG }}"
+          ref: "localhost/${{ env.IMAGE_NAME }}:${{ matrix.de }}"
+          prev-ref: "${{ env.IMAGE_REGISTRY }}/${{ env.IMAGE_NAME }}:${{ steps.set_tags.outputs.prev_tag }}"
           skip_compression: false
           version: ${{ steps.set_tags.outputs.tags }}
 
@@ -123,7 +136,7 @@ jobs:
       - name: Upload image artifact
         uses: actions/upload-artifact@v7
         with:
-          name: image-tar
+          name: image-tar-${{ matrix.de }}
           path: image.tar
 
       - name: Cleanup container storage
@@ -131,10 +144,13 @@ jobs:
           sudo podman system prune -a -f --volumes || true
 
   push:
-    name: Push
+    name: Push (${{ matrix.de }})
     runs-on: ubuntu-24.04
     needs: build
-    if: github.event_name != 'pull_request'
+    strategy:
+      matrix:
+        de: [kde, niri, none]
+    if: ${{ github.event_name != 'pull_request' && (github.ref_name == 'main' || github.ref_name == 'kde' || github.event_name == 'workflow_dispatch') && (github.event_name != 'schedule' || matrix.de == 'kde') && (github.ref_name != 'kde' || matrix.de == 'kde') }}
     timeout-minutes: 120
     permissions:
       contents: read
@@ -147,10 +163,32 @@ jobs:
           echo "IMAGE_REGISTRY=${IMAGE_REGISTRY,,}" >> ${GITHUB_ENV}
           echo "IMAGE_NAME=${IMAGE_NAME,,}" >> ${GITHUB_ENV}
 
+      - name: Get current date (UTC)
+        id: date
+        run: |
+          echo "short_date=$(date -u +%Y%m%d)" >> $GITHUB_OUTPUT
+
+      - name: Set image tags
+        id: set_tags
+        run: |
+          DATE=${{ steps.date.outputs.short_date }}
+          DE="${{ matrix.de }}"
+          REF="${{ github.ref_name }}"
+          if [[ "$REF" == "kde" ]]; then
+            TAGS="beta beta.${DATE}"
+          elif [[ "$DE" == "kde" ]]; then
+            TAGS="latest kde kde.${DATE}"
+          elif [[ "$DE" == "niri" ]]; then
+            TAGS="niri niri.${DATE}"
+          else
+            TAGS="base base.${DATE}"
+          fi
+          echo "tags=$TAGS" >> $GITHUB_OUTPUT
+
       - name: Download image artifact
         uses: actions/download-artifact@v8
         with:
-          name: image-tar
+          name: image-tar-${{ matrix.de }}
           path: .
 
       - name: Set up skopeo
@@ -161,7 +199,7 @@ jobs:
       - name: Push image from archive via skopeo
         id: push_image
         env:
-          TAGS: ${{ needs.build.outputs.tags }}
+          TAGS: ${{ steps.set_tags.outputs.tags }}
           IMAGE_NAME: ${{ github.event.repository.name }}
           IMAGE_REGISTRY: ghcr.io/${{ github.repository_owner }}
         run: |
@@ -190,7 +228,7 @@ jobs:
 
       - name: Sign images with Cosign
         env:
-          TAGS: ${{ needs.build.outputs.tags }}
+          TAGS: ${{ steps.set_tags.outputs.tags }}
           COSIGN_PRIVATE_KEY: ${{ secrets.SIGNING_SECRET }}
           IMAGE_NAME: ${{ steps.push_image.outputs.image_name }}
           IMAGE_REGISTRY: ${{ steps.push_image.outputs.image_registry }}

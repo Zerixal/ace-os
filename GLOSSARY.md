@@ -21,7 +21,7 @@ One concern of the **Image**, settled and built as one discrete step. Changing a
 _Avoid_: script (without qualification), package set
 
 **Flavor**:
-An optional variation of the **Image** for a need the baseline **Image** does not serve. No **Flavor** is in use while AceOS serves one machine.
+An optional variation of the **Image** built from the same code as the **Baseline**, differing only in the desktop environment selection. The default selection is the **Baseline** (KDE); the other Flavors are Niri and Base.
 _Avoid_: variant, profile, edition
 
 **Deployment**:
@@ -51,6 +51,10 @@ _Avoid_: performance mode (when meaning Active Mode), intel_pstate mode
 **Governor Mode**:
 The opt-in CPU policy mode in which a named governor algorithm chooses the operating frequency. Turbo stays disabled in Governor Mode, and the direct performance caps of Active Mode do not apply.
 _Avoid_: passive mode, disabled pstate, manual mode
+
+**Beta**:
+A pre-release staging build of the **Baseline**, promoted to a **Release** only by merging to the Baseline line. A **Beta** never replaces the current **Release** on its own.
+_Avoid_: dev build, testing variant
 
 **Release**:
 A published state of the **Image** made available to **Deployments** as their next update. AceOS **Releases** roll continuously; they are not pinned versions.

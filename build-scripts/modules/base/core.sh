@@ -4,6 +4,7 @@ set -ouex pipefail
 
 shopt -s nullglob
 
+# Core packages for every variant, including headless Base.
 packages=(
   @networkmanager-submodules
   NetworkManager-wifi
@@ -29,54 +30,12 @@ packages=(
   gum
   xdg-user-dirs
   xdg-terminal-exec
-  xdg-user-dirs-gtk
-
-  gvfs-mtp
-  gvfs-smb
-  ifuse
-  jmtpfs
-
-  libcamera
-  libcamera-v4l2
-  libcamera-gstreamer
-  libcamera-tools
-  libimobiledevice
-  android-tools
-
-  pipewire
-  pipewire-pulseaudio
-  pipewire-alsa
-  pipewire-jack-audio-connection-kit
-  wireplumber
-  pipewire-plugin-libcamera
 
   git
   distrobox
   yq
 
-  @multimedia
-  ffmpeg
-  gstreamer1-plugins-base
-  gstreamer1-plugins-good
-  gstreamer1-plugins-bad-free
-  gstreamer1-plugins-bad-free-libs
-  qt6-qtmultimedia
-  lame-libs
-  libjxl
-  ffmpegthumbnailer
-  glycin-libs
-  glycin-gtk4-libs
-  glycin-loaders
-  glycin-thumbnailer
-  gdk-pixbuf2
-  libopenraw
-
-  @fonts
   glibc-all-langpacks
-  jetbrains-mono-fonts
-  fira-code-fonts
-  dejavu-fonts-all
-  nerd-fonts
 
   thermald
   power-profiles-daemon
@@ -88,7 +47,6 @@ packages=(
   scx-manager
   scxctl
 
-  glx-utils
   mesa*
   *vulkan*
 

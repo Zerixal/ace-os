@@ -107,6 +107,23 @@ when editing it.
 
 ---
 
+## Variants
+
+One codebase (`main`) builds three desktop variants from the same commit —
+GitHub Actions selects with the `DE` build arg, there are no per-variant
+branches or Containerfiles:
+
+| Variant | `DE` | Tags | Notes |
+| --- | --- | --- | --- |
+| KDE (Baseline, default) | `kde` | `latest`, `kde`, dated | Shipped image; the ISO installs this |
+| Niri | `niri` | `niri`, dated | Minimal: compositor + SDDM + portals + polkit agent |
+| Base | `none` | `base`, dated | Headless core only, no UI stack or greeter |
+
+The daily scheduled build publishes only KDE/`latest`; pushes to `main` build
+every variant. The `kde` branch is the **beta lane** for the next Baseline:
+it builds `beta`-tagged KDE images only and is merged to `main` to promote —
+it never moves `latest`.
+
 ## Current status
 
 Honest gaps, so nothing here is a surprise:

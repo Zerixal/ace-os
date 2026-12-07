@@ -65,11 +65,13 @@ switch. TLP lines for governors/caps/EPP assume that ownership; re-adding
 opmode to `tlp.conf` would fight the manual switch at every boot/source change.
 
 **Flavor overlays** are selected by `ARG IMAGE` (defaults to `OS_NAME`). If a
-`system-files/<IMAGE>/` directory exists it is merged over `common`. Adding a
-flavor is a new directory plus `--build-arg IMAGE=…`. No flavor is in use and
-nothing currently passes `IMAGE`, so the overlay path is dormant: the Baseline
-(X390) configuration in `common` is unconditional on `main`, and experiments
-live on branches until promoted.
+`system-files/<IMAGE>/` directory exists it is merged over `common`. That path
+is dormant (nothing passes `IMAGE`). The in-use variant axis is `ARG DE`
+(`kde` Baseline default, `niri`, `none` for headless Base): the Containerfile
+runs DE modules conditionally and GHA builds a matrix from one commit —
+never merge branches in CI, and only `main`'s KDE variant may publish
+`latest`. The `kde` branch is the beta staging lane for the Baseline
+(`beta` tags only, merged to `main` to promote, then reset).
 
 ## Verifying a change
 
