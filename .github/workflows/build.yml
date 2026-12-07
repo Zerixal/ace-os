@@ -19,19 +19,36 @@ env:
   IMAGE_REGISTRY: "ghcr.io/${{ github.repository_owner }}"
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref || github.run_id }}-${{ inputs.brand_name}}-${{ inputs.stream_name }}
+  group: ${{ github.workflow }}-${{ github.ref || github.run_id }}
   cancel-in-progress: true
 
 jobs:
+  # Matrix context is not available in job-level if:, so plan the variant
+  # list here: PRs, schedule, and the kde beta branch build only KDE;
+  # main pushes and manual dispatch build every variant.
+  prep:
+    name: Plan variant matrix
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - id: plan
+        run: |
+          if [[ "${{ github.event_name }}" == "pull_request" || "${{ github.event_name }}" == "schedule" || "${{ github.ref_name }}" == "kde" ]]; then
+            MATRIX='{"de":["kde"]}'
+          else
+            MATRIX='{"de":["kde","niri","none"]}'
+          fi
+          echo "matrix=$MATRIX" >> "$GITHUB_OUTPUT"
+          echo "matrix=$MATRIX"
+
   build:
     name: Build (${{ matrix.de }})
     runs-on: ubuntu-24.04
+    needs: prep
     strategy:
-      matrix:
-        de: [kde, niri, none]
-    # Schedule and PRs build only the default KDE variant; the kde beta
-    # branch builds only KDE; main pushes and manual dispatch build all.
-    if: ${{ (github.event_name == 'pull_request' && matrix.de == 'kde') || ((github.ref_name == 'main' || github.ref_name == 'kde' || github.event_name == 'workflow_dispatch') && (github.event_name != 'schedule' || matrix.de == 'kde') && (github.ref_name != 'kde' || matrix.de == 'kde')) }}
+      fail-fast: false
+      matrix: ${{ fromJson(needs.prep.outputs.matrix) }}
 
     permissions:
       contents: read
@@ -146,11 +163,11 @@ jobs:
   push:
     name: Push (${{ matrix.de }})
     runs-on: ubuntu-24.04
-    needs: build
+    needs: [build, prep]
     strategy:
-      matrix:
-        de: [kde, niri, none]
-    if: ${{ github.event_name != 'pull_request' && (github.ref_name == 'main' || github.ref_name == 'kde' || github.event_name == 'workflow_dispatch') && (github.event_name != 'schedule' || matrix.de == 'kde') && (github.ref_name != 'kde' || matrix.de == 'kde') }}
+      fail-fast: false
+      matrix: ${{ fromJson(needs.prep.outputs.matrix) }}
+    if: github.event_name != 'pull_request'
     timeout-minutes: 120
     permissions:
       contents: read
