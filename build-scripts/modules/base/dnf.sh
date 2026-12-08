@@ -30,8 +30,11 @@ done
 # terra-bluez* and terra-wireplumber* are excluded: they provide the Fedora
 # capability names but conflict with Fedora's bluez/wireplumber packages
 # (named explicitly in hardware/thinkpad.sh and base/desktop.sh), and the
-# Fedora builds are newer than the terra snapshots anyway.
-dnf5 -y config-manager setopt "*terra*".priority=4 "*terra*".exclude="nerd-fonts topgrade steam python3-protobuf terra-bluez terra-bluez-libs terra-bluez-cups terra-bluez-deprecated terra-bluez-hid2hci terra-bluez-mesh terra-bluez-obexd terra-wireplumber terra-wireplumber-libs"
+# Fedora builds are newer than the terra snapshots anyway. Terra's stable
+# scx-tools/scx-scheds are excluded for the same reason: they conflict with
+# the COPR -git packages named explicitly in base/core.sh, which stay the
+# sole scx providers.
+dnf5 -y config-manager setopt "*terra*".priority=4 "*terra*".exclude="nerd-fonts topgrade steam python3-protobuf terra-bluez terra-bluez-libs terra-bluez-cups terra-bluez-deprecated terra-bluez-hid2hci terra-bluez-mesh terra-bluez-obexd terra-wireplumber terra-wireplumber-libs scx-tools scx-scheds"
 dnf5 -y config-manager setopt "terra-mesa".enabled=true
 dnf5 -y config-manager setopt "*rpmfusion*".priority=5 "*rpmfusion*".exclude="mesa-*"
 dnf5 -y config-manager setopt "*fedora*".exclude="mesa-* kernel-core-* kernel-modules-* kernel-uki-virt-*"

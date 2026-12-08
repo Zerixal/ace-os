@@ -48,7 +48,7 @@ packages=(
   scxctl
 
   mesa*
-  vulkan-intel
+  mesa-vulkan-drivers
 
   flatpak
 
