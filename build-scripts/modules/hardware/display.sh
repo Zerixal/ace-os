@@ -6,6 +6,7 @@ shopt -s nullglob
 
 packages=(
   intel-gpu-firmware
+  intel-microcode
   linux-firmware
   intel-media-driver
   libva
@@ -16,6 +17,7 @@ packages=(
   vulkan-loader
   vulkan-tools
   vulkan-validation-layers
+  intel-gpu-tools
   xrandr
   xset
 )

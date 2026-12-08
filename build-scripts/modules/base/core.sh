@@ -48,7 +48,7 @@ packages=(
   scxctl
 
   mesa*
-  *vulkan*
+  vulkan-intel
 
   flatpak
 
