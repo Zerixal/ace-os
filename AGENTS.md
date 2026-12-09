@@ -88,6 +88,11 @@ Locally, the cheap checks are:
 - `bash -n` over `build-scripts/` and `system-files/common/usr/libexec/ace-firstboot`
   catches syntax.
 - `git ls-files -s build-scripts/modules` confirms every module is `100755`.
+- Before adding any explicit package name, confirm it exists in the Fedora 44
+  repos (primary repodata). Arch names do not transfer (`vulkan-intel`,
+  `intel-microcode` — Fedora: `mesa-vulkan-drivers`, `microcode_ctl`), and a
+  Terra `terra-*` replacement conflicts with the Fedora package of the same
+  capability (see the exclude list in `base/dnf.sh`).
 
 `just lint` and `just format` shellcheck and shfmt the scripts — those need
 `just`, `shellcheck`, and `shfmt` on `PATH`, none of which are preinstalled here.

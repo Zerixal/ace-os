@@ -6,7 +6,7 @@ shopt -s nullglob
 
 packages=(
   intel-gpu-firmware
-  intel-microcode
+  microcode_ctl
   linux-firmware
   intel-media-driver
   libva

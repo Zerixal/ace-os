@@ -17,6 +17,7 @@ depmod -a "$KVER"
 export DRACUT_NO_XATTR=1
 dracut \
   --no-hostonly \
+  --early-microcode \
   --kver "$KVER" \
   --reproducible \
   --zstd \
